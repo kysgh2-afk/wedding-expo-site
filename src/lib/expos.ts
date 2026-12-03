@@ -14,14 +14,15 @@ type ExpoFilter = {
 
 async function getStoredExpos(filter?: ExpoFilter, includeClickCounts = false) {
   const now = new Date();
-  const clickCounts = includeClickCounts
-    ? await getExpoClickCounts().catch((error) => {
+  const [expos, clickCounts] = await Promise.all([
+    getAllExpos(),
+    includeClickCounts ? getExpoClickCounts().catch((error) => {
         console.error("[getStoredExpos] Click query failed:", error);
         return new Map<string, number>();
-      })
-    : new Map<string, number>();
+      }) : Promise.resolve(new Map<string, number>()),
+  ]);
 
-  return (await getAllExpos())
+  return expos
     .filter((expo) => expo.isPublished && isExpoCurrent(expo.endDate, now))
     .filter((expo) => !filter?.regionGroup || expo.regionGroup === filter.regionGroup)
     .filter((expo) => !filter?.regionSub || expo.regionSub === filter.regionSub)

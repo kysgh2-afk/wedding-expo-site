@@ -1,5 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { del, list, put } from "@vercel/blob";
+import { createTimedCache } from "@/lib/timed-cache";
+const clickCountsCache = createTimedCache<Map<string, number>>(15_000);
 
 const CLICK_PREFIX = "analytics/expo-clicks/";
 const EXPO_ID_PATTERN = /^(?:source-[a-f0-9]{20}|admin-[0-9a-f-]{36})$/;
@@ -51,10 +53,11 @@ export async function recordExpoClick(expoId: string, visitorId: string) {
     if (error instanceof Error && /already exists/i.test(error.message)) return { counted: false };
     throw error;
   }
+  clickCountsCache.clear();
   return { counted: true };
 }
 
-export async function getExpoClickCounts() {
+async function readExpoClickCounts() {
   const counts = new Map<string, number>();
 
   const options = clickStoreOptions();
@@ -83,6 +86,12 @@ export async function getExpoClickCounts() {
   return counts;
 }
 
+export function getExpoClickCounts({ fresh = false } = {}) {
+  // Validate configuration outside the cache; never mask a disconnected store.
+  try { clickStoreOptions(); } catch (error) { return Promise.reject(error); }
+  return fresh ? readExpoClickCounts() : clickCountsCache.get(readExpoClickCounts);
+}
+
 // Administrator-only diagnostic. The random expo id is not a real listing,
 // so this test cannot enter the public ranking. Remove only its exact key.
 export async function verifyClickStorage() {
@@ -93,12 +102,13 @@ export async function verifyClickStorage() {
   try {
     const first = await recordExpoClick(id, visitor);
     const duplicate = await recordExpoClick(id, visitor);
-    const counts = await getExpoClickCounts();
+    const counts = await getExpoClickCounts({ fresh: true });
     if (!first.counted || duplicate.counted || counts.get(id) !== 1) {
       throw new Error("Click persistence or deduplication verification failed");
     }
     return { write: true, read: true, deduplicated: true };
   } finally {
     await del(path, options);
+    clickCountsCache.clear();
   }
 }

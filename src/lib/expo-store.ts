@@ -1,10 +1,12 @@
 import { get, list, put } from "@vercel/blob";
 import generatedExpoData from "@/data/expos.generated.json";
+import { createTimedCache } from "@/lib/timed-cache";
 
 const ADMIN_EXPO_PREFIX = "data/expos-admin/";
 const LIVE_EXPO_DATA_URL = process.env.EXPO_LIVE_DATA_URL?.trim();
 
 type GeneratedExpoData = typeof generatedExpoData;
+const liveScheduleCache = createTimedCache<GeneratedExpoData>(60_000);
 
 export type ExpoRecord = {
   id: string;
@@ -95,22 +97,24 @@ async function getGeneratedExpoData(): Promise<GeneratedExpoData> {
   if (!LIVE_EXPO_DATA_URL) return generatedExpoData;
 
   try {
-    const liveUrl = new URL(LIVE_EXPO_DATA_URL);
-    liveUrl.searchParams.set(
-      "weddinglast_refresh",
-      String(Math.floor(Date.now() / 300_000)),
-    );
-    const response = await fetch(liveUrl, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await liveScheduleCache.get(async () => {
+      const liveUrl = new URL(LIVE_EXPO_DATA_URL);
+      liveUrl.searchParams.set(
+        "weddinglast_refresh",
+        String(Math.floor(Date.now() / 300_000)),
+      );
+      const response = await fetch(liveUrl, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-    const value: unknown = await response.json();
-    if (!isValidGeneratedData(value)) {
-      throw new Error("invalid schedule payload");
-    }
-    return value;
+      const value: unknown = await response.json();
+      if (!isValidGeneratedData(value)) {
+        throw new Error("invalid schedule payload");
+      }
+      return value;
+    });
   } catch (error) {
     console.error("[expo-store] Live schedule fetch failed; using bundled data:", error);
     return generatedExpoData;
@@ -249,6 +253,11 @@ export async function getExpoStoreUpdatedAt() {
 
 export async function getGeneratedExpoUpdatedAt() {
   return new Date((await getGeneratedExpoData()).generatedAt);
+}
+
+export async function getScheduleDisplayStatus() {
+  const lastUpdated = await getGeneratedExpoUpdatedAt();
+  return { lastUpdated, stale: Date.now() - lastUpdated.getTime() > 24 * 3600000 };
 }
 
 export async function createExpo(input: ExpoWriteInput) {

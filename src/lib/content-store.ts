@@ -1,4 +1,5 @@
 import sanitizeHtml from "sanitize-html";
+import { createTimedCache } from "@/lib/timed-cache";
 import {
   hasGitHubWriteCredentials,
   readGitHubFile,
@@ -6,6 +7,7 @@ import {
 } from "@/lib/github-storage";
 
 const CONTENT_PATH = "data/content/content.json";
+const publicContentCache = createTimedCache<ContentRecord[]>(30_000);
 
 export type ContentRecord = {
   id: string;
@@ -132,6 +134,7 @@ async function writeSnapshot(snapshot: ContentSnapshot, sha?: string) {
     "Update WeddingLast content",
     sha,
   );
+  publicContentCache.clear();
 }
 
 export async function getAllContent() {
@@ -142,7 +145,7 @@ export async function getAllContent() {
 }
 
 export async function getPublishedContent() {
-  return (await getAllContent()).filter((item) => item.isPublished);
+  return publicContentCache.get(async () => (await getAllContent()).filter((item) => item.isPublished));
 }
 
 export async function getContentById(id: string) {

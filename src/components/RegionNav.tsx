@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { CategoryLink as Link } from "@/components/CategoryLink";
 import {
   LOCAL_SUBREGIONS,
   METROPOLITAN_CITIES,
