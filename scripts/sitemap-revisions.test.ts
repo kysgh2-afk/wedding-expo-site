@@ -4,6 +4,27 @@ import data from "../src/data/expos.generated.json";
 import { ALL_REGION_PAGES } from "../src/lib/regions";
 import { scheduleFingerprints, reconcileRevisions } from "../src/lib/sitemap-revisions";
 import type { ExpoRecord } from "../src/lib/expo-store";
+import { planRevisionMarkers } from "../src/lib/sitemap-revision-markers";
+import { fingerprint } from "../src/lib/sitemap-revisions";
+
+test("immutable metadata markers survive reloads and deduplicate concurrent observations", () => {
+  const hashes = { "/": fingerprint("a") };
+  const first = planRevisionMarkers(hashes, [], now.toISOString());
+  assert.equal(first.writes.length, 1);
+  assert.equal(first.dates["/"], undefined);
+  const baseline = first.writes.map(pathname => ({ pathname, uploadedAt: now }));
+  assert.equal(planRevisionMarkers(hashes, baseline, "2026-12-04T00:00:00Z").writes.length, 0);
+  const changed = planRevisionMarkers({ "/": fingerprint("b") }, baseline, "2026-12-04T00:00:00Z");
+  assert.equal(changed.dates["/"], "2026-12-04");
+  assert.deepEqual(planRevisionMarkers({ "/": fingerprint("b") }, baseline, "2026-12-04T12:00:00Z").writes, changed.writes);
+  const history = [...baseline, ...changed.writes.map(pathname => ({ pathname, uploadedAt: new Date("2026-12-04") }))];
+  const reloaded = planRevisionMarkers({ "/": fingerprint("b") }, history.reverse(), "2026-12-05T00:00:00Z");
+  assert.equal(reloaded.writes.length, 0);
+  assert.equal(reloaded.dates["/"], "2026-12-04");
+  const reverted = planRevisionMarkers(hashes, history, "2026-12-05T00:00:00Z");
+  assert.equal(reverted.writes.length, 1);
+  assert.equal(reverted.dates["/"], "2026-12-05");
+});
 
 const now = new Date("2026-12-03T12:00:00+09:00");
 const records: ExpoRecord[] = data.expos.map((expo) => ({

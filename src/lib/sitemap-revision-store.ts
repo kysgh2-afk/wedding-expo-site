@@ -1,8 +1,7 @@
-import { get, put } from "@vercel/blob";
+import { list, put } from "@vercel/blob";
 import { createTimedCache } from "@/lib/timed-cache";
-import { reconcileRevisions, type RevisionState } from "@/lib/sitemap-revisions";
+import { planRevisionMarkers, REVISION_PREFIX } from "@/lib/sitemap-revision-markers";
 
-const PATH = "seo/sitemap-revisions/v1/state.json";
 const cache = createTimedCache<Record<string, string | undefined>>(300_000);
 
 export function getSitemapRevisionDates(fingerprints: Record<string, string>) {
@@ -11,37 +10,33 @@ export function getSitemapRevisionDates(fingerprints: Record<string, string>) {
       const storeId = process.env.EXPO_CLICKS_STORE_ID?.trim() || process.env.BLOB_STORE_ID?.trim();
       if (!storeId && !process.env.BLOB_READ_WRITE_TOKEN?.trim()) return {};
       const options = storeId ? { storeId } : {};
-      for (let attempt = 0; attempt < 3; attempt++) {
-        let previous: RevisionState | undefined;
-        let etag: string | undefined;
-        const result = await get(PATH, { ...options, access: "private", useCache: false });
-        if (result) {
-          if (result.statusCode !== 200) throw new Error("Cannot read revision snapshot");
-          const value = await new Response(result.stream).json();
-          if (value.version !== 1 || !value.pages || typeof value.pages !== "object") throw new Error("Invalid revision snapshot");
-          previous = value as RevisionState;
-          etag = result.blob.etag;
-        }
-        const next = reconcileRevisions(previous, fingerprints, new Date().toISOString());
-        if (JSON.stringify(previous) !== JSON.stringify(next)) {
+      const blobs: { pathname: string; uploadedAt: Date }[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await list({ ...options, prefix: REVISION_PREFIX, limit: 1000, cursor });
+        blobs.push(...page.blobs);
+        cursor = page.hasMore ? page.cursor : undefined;
+      } while (cursor);
+      const plan = planRevisionMarkers(fingerprints, blobs, new Date().toISOString());
+      // Small immutable markers preserve history across deployments and avoid
+      // overwriting another reader's state. Concurrent identical writes dedupe.
+      for (let i = 0; i < plan.writes.length; i += 4) {
+        await Promise.all(plan.writes.slice(i, i + 4).map(async (pathname) => {
           try {
-            await put(PATH, JSON.stringify(next), {
+            await put(pathname, "1", {
               ...options, access: "private", addRandomSuffix: false,
-              allowOverwrite: Boolean(etag), ifMatch: etag,
-              contentType: "application/json", cacheControlMaxAge: 60,
+              allowOverwrite: false, contentType: "text/plain",
             });
           } catch (error) {
-            // Read the winning snapshot before retrying a concurrent change.
-            if (attempt < 2 && error instanceof Error &&
-              /precondition|already exists/i.test(error.message)) continue;
-            throw error;
+            if (!(error instanceof Error && /already exists/i.test(error.message))) throw error;
           }
-        }
-        return Object.fromEntries(Object.entries(next.pages).map(([path, revision]) => [path, revision.lastModified]));
+        }));
       }
-      return {};
+      if (plan.writes.length) {
+        console.info("[sitemap] Revision markers saved:", plan.writes.length);
+      }
+      return plan.dates;
     } catch (error) {
-      // An unknown date is safer than stamping a scrape/request time on every URL.
       console.error("[sitemap] Revision tracking unavailable:", error);
       return {};
     }
