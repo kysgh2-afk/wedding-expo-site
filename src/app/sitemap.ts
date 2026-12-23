@@ -32,6 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const modified = await getSitemapRevisionDates(fingerprints);
 
   return [
+    { url: siteUrl + "/wedding-hall/map", changeFrequency: "monthly", priority: 0.9 },
     { url: `${siteUrl}/content/gift-calculator`, changeFrequency: "monthly", priority: 0.8 },
     {
       url: siteUrl,

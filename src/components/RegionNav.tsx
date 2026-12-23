@@ -53,6 +53,9 @@ export function RegionNav({ activePath = "/" }: RegionNavProps) {
         <Link href={SEO_POPULAR.path} className={navClass(activePath === SEO_POPULAR.path)}>
           웨딩박람회 순위
         </Link>
+        <Link href="/wedding-hall/map" className={navClass(activePath === "/wedding-hall/map")}>
+          웨딩홀 맵
+        </Link>
         <Link
           href="/content"
           className={navClass(activePath.startsWith("/content") || activePath.startsWith("/cost"))}

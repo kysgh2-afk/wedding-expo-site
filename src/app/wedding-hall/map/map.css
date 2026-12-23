@@ -1,0 +1,8 @@
+.hall-browser input,.hall-browser select{min-width:0;border:1px solid #e2dce0;background:white;border-radius:12px;padding:.7rem;color:#334155}
+.hall-browser button,.hall-browser select{cursor:pointer}
+.hall-browser .hall-price,.hall-browser .hall-cluster{display:grid;place-items:center;background:#be123c;color:white;font-weight:700;font-size:14px;border:2px solid white;box-shadow:0 3px 9px #44152933;border-radius:24px;white-space:nowrap}
+.hall-browser .hall-cluster{background:#26354b;box-shadow:0 0 0 5px #26354b2b}
+.hall-browser .hall-price:hover,.hall-browser .hall-cluster:hover{background:#881337}
+.hall-browser .leaflet-popup-content{font-size:15px;color:#881337}
+.hall-browser .leaflet-container{font-family:inherit}
+.hall-browser select{padding-right:2rem;appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%23475569' fill='none' stroke-width='2'/%3E%3C/svg%3E") no-repeat right .75rem center}
