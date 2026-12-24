@@ -1,5 +1,6 @@
 .hall-browser input,.hall-browser select{min-width:0;border:1px solid #e2dce0;background:white;border-radius:12px;padding:.7rem;color:#334155}
 .hall-browser button,.hall-browser select{cursor:pointer}
+.hall-browser article{content-visibility:auto;contain-intrinsic-size:auto 180px;overflow-wrap:anywhere}
 .hall-browser .hall-price,.hall-browser .hall-cluster{display:grid;place-items:center;background:#be123c;color:white;font-weight:700;font-size:14px;border:2px solid white;box-shadow:0 3px 9px #44152933;border-radius:24px;white-space:nowrap}
 .hall-browser .hall-cluster{background:#26354b;box-shadow:0 0 0 5px #26354b2b}
 .hall-browser .hall-price:hover,.hall-browser .hall-cluster:hover{background:#881337}
